@@ -7,9 +7,9 @@
 .PARAMETER Sign           Self-sign for LOCAL testing only (Store submissions are signed by Microsoft)
 #>
 param(
-  [string]$IdentityName = "CHANGE_ME.ConanClean",
-  [string]$Publisher = "CN=CHANGE_ME",
-  [string]$PublisherDisplayName = "CHANGE_ME",
+  [string]$IdentityName = "ParadoXSoftware.ConanClean",
+  [string]$Publisher = "CN=CEBC21D3-3E31-4AAD-B8E1-7267402882D7",
+  [string]$PublisherDisplayName = "ParadoXSoftware",
   [string]$Version = "1.0.0.0",
   [switch]$Sign
 )
@@ -38,7 +38,7 @@ Get-ChildItem packaging/assets -Exclude icon-1024.png | Copy-Item -Destination "
 $manifest = Get-Content packaging/AppxManifest.xml -Raw
 $manifest = $manifest.Replace("{IDENTITY_NAME}", $IdentityName).Replace("{PUBLISHER}", $Publisher).
   Replace("{PUBLISHER_DISPLAY_NAME}", $PublisherDisplayName).Replace("{VERSION}", $Version)
-if ($Sign) { $manifest = $manifest.Replace("CHANGE_ME.ConanClean", "ConanClean.Dev") }
+if ($Sign) { $manifest = $manifest.Replace($IdentityName, "ConanClean.Dev") }
 Set-Content "$stage/AppxManifest.xml" $manifest -Encoding utf8
 
 # 3. Pack (needs the Windows 10/11 SDK)

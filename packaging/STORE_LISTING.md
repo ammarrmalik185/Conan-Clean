@@ -17,7 +17,7 @@ Requires Conan 2.x installed and available on your PATH.
 
 **Keywords:** conan, c++, package manager, cache, cleanup, disk space, developer
 **Privacy policy URL:** host PRIVACY.md publicly (e.g. GitHub Pages / raw GitHub URL) and paste the link
-**Screenshots:** at least 1 (1366x768+). Take them of the running app; none are generated here.
+**Screenshots:** at least 1 (1366x768+). Generated in packaging/store/ (1600x900) by `python tools/make_screenshots.py`.
 **Store logo (1:1):** packaging/assets/icon-1024.png (Store accepts 300x300 up to 2400x2400; use this one)
 
 ## Certification notes (paste in "Notes for certification")

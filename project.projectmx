@@ -11,6 +11,12 @@
       "commands": [
         "python run_app.py"
       ]
+    },
+    {
+      "name": "Build: MS Store",
+      "commands": [
+        "./packaging/build_msix.ps1"
+      ]
     }
   ],
   "run_shell": "Terminal",
