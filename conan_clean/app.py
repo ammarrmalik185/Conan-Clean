@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import __version__, core
+from .widgets import Card, Chip, RoundButton, RoundEntry, RoundProgress
 
 # ---- palette -------------------------------------------------------------
 BG = "#f2f4f8"
@@ -24,6 +25,10 @@ DANGER = "#d92d3a"
 DANGER_HOVER = "#b82330"
 OK = "#1f9d55"
 ROW_ALT = "#f7f9fc"
+
+NAV = "#16213e"
+NAV_TEXT = "#ffffff"
+NAV_MUTED = "#9fb0d0"
 
 FONT = "Segoe UI"
 
@@ -46,11 +51,12 @@ class App(tk.Tk):
         _enable_dpi()
         super().__init__()
         self.title("Conan Clean")
-        self.geometry("900x700")
-        self.minsize(720, 560)
+        self.geometry("900x780")
+        self.minsize(720, 640)
         self.configure(bg=BG)
         self._set_icon()
         self._style()
+        self.after(30, self._titlebar)
 
         self.q: queue.Queue = queue.Queue()
         self.busy = False
@@ -137,41 +143,72 @@ class App(tk.Tk):
         s.configure("Horizontal.TProgressbar", troughcolor="#e6eaf1", background=ACCENT,
                     bordercolor="#e6eaf1", lightcolor=ACCENT, darkcolor=ACCENT, thickness=8)
 
+    def _titlebar(self) -> None:
+        """Windows 11: tint the native title bar to match the header band."""
+        try:
+            import ctypes
+            self.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
+
+            def bgr(h: str) -> int:
+                r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+                return r | (g << 8) | (b << 16)
+
+            def setattr_(attr: int, val: int) -> None:
+                v = ctypes.c_int(val)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
+            setattr_(20, 1)             # dark mode controls
+            setattr_(33, 2)             # rounded window corners
+            setattr_(34, bgr(NAV))      # border
+            setattr_(35, bgr(NAV))      # caption
+            setattr_(36, bgr(NAV_TEXT))  # caption text
+        except Exception:
+            pass
+
     # ---- UI -------------------------------------------------------------
-    def _card(self, parent, title: str, step: str, **pack) -> ttk.Frame:
-        outer = tk.Frame(parent, bg=BORDER, padx=1, pady=1)
+    def _card(self, parent, title: str, step: str, **pack) -> tk.Frame:
+        outer = Card(parent, bg=BG, fill=CARD, border=BORDER)
         outer.pack(**pack)
-        card = ttk.Frame(outer, style="Card.TFrame", padding=16)
-        card.pack(fill="both", expand=True)
-        head = ttk.Frame(card, style="Card.TFrame")
+        card = outer.body
+        head = tk.Frame(card, bg=CARD)
         head.pack(fill="x", pady=(0, 10))
-        badge = tk.Label(head, text=step, bg=ACCENT, fg="#fff", font=(FONT, 9, "bold"),
-                         width=2, height=1)
+        badge = Chip(head, CARD, step, kind="info", font=(FONT, 9, "bold"))
         badge.pack(side="left")
-        ttk.Label(head, text=title, style="Step.TLabel").pack(side="left", padx=10)
+        tk.Label(head, text=title, bg=CARD, fg=TEXT, font=(FONT, 11, "bold")
+                 ).pack(side="left", padx=10)
         card.head = head  # type: ignore[attr-defined]
         return card
 
     def _build(self) -> None:
-        root = ttk.Frame(self, padding=(22, 18, 22, 0))
-        root.pack(fill="both", expand=True)
-
-        # header
-        header = ttk.Frame(root)
-        header.pack(fill="x", pady=(0, 14))
+        # header band (continues the tinted title bar)
+        header = tk.Frame(self, bg=NAV)
+        header.pack(fill="x")
+        hin = tk.Frame(header, bg=NAV)
+        hin.pack(fill="x", padx=22, pady=(4, 18))
         try:
             self._logo = tk.PhotoImage(file=_resource(
                 "packaging", "assets", "Square44x44Logo.targetsize-48.png"))
-            ttk.Label(header, image=self._logo).pack(side="left", padx=(0, 12))
+            tk.Label(hin, image=self._logo, bg=NAV).pack(side="left", padx=(0, 14))
         except Exception:
             pass
-        titles = ttk.Frame(header)
+        titles = tk.Frame(hin, bg=NAV)
         titles.pack(side="left")
-        ttk.Label(titles, text="Conan Clean", style="H1.TLabel").pack(anchor="w")
-        ttk.Label(titles, text="Reclaim disk space from your local Conan cache",
-                  style="Sub.TLabel").pack(anchor="w")
-        self.conan_chip = ttk.Label(header, text="Checking Conan…", style="Chip.TLabel")
+        tk.Label(titles, text="Conan Clean", bg=NAV, fg=NAV_TEXT,
+                 font=(FONT, 18, "bold")).pack(anchor="w")
+        tk.Label(titles, text="Reclaim disk space from your local Conan cache", bg=NAV,
+                 fg=NAV_MUTED, font=(FONT, 10)).pack(anchor="w")
+        self.conan_chip = Chip(hin, NAV, "Checking Conan…", kind="dark")
         self.conan_chip.pack(side="right")
+
+        # status bar
+        self.status = tk.StringVar(value="Ready.")
+        tk.Frame(self, bg=BORDER, height=1).pack(fill="x", side="bottom")
+        ttk.Label(self, textvariable=self.status, style="Status.TLabel", anchor="w"
+                  ).pack(fill="x", side="bottom")
+
+        root = tk.Frame(self, bg=BG, padx=22, pady=18)
+        root.pack(fill="both", expand=True)
 
         # step 1
         c1 = self._card(root, "Choose a cleanup mode", "1", fill="x", pady=(0, 12))
@@ -186,35 +223,39 @@ class App(tk.Tk):
         ttk.Label(c1, style="Muted.TLabel",
                   text="Everything not required by the chosen project is queued for deletion."
                   ).pack(anchor="w", padx=(24, 0), pady=(0, 6))
-        row = ttk.Frame(c1, style="Card.TFrame")
+        row = tk.Frame(c1, bg=CARD)
         row.pack(fill="x", padx=(24, 0))
-        self.path_entry = ttk.Entry(row, textvariable=self.project_dir, state="disabled")
-        self.path_entry.pack(side="left", fill="x", expand=True)
-        self.browse_btn = ttk.Button(row, text="Browse…", command=self._browse, state="disabled")
+        self.path_wrap = RoundEntry(row, CARD, self.project_dir)
+        self.path_wrap.pack(side="left", fill="x", expand=True)
+        self.path_entry = self.path_wrap.entry
+        self.path_entry.configure(state="disabled")
+        self.browse_btn = RoundButton(row, CARD, "Browse…", command=self._browse,
+                                      state="disabled")
         self.browse_btn.pack(side="left", padx=(8, 0))
 
         # step 2
         c2 = self._card(root, "Review what will be deleted", "2", fill="both", expand=True,
                         pady=(0, 12))
-        self.count_chip = ttk.Label(c2.head, text="", style="Chip.TLabel")
+        self.count_chip = Chip(c2.head, CARD, "")
         self.count_chip.pack(side="right")
 
-        bar = ttk.Frame(c2, style="Card.TFrame")
+        bar = tk.Frame(c2, bg=CARD)
         bar.pack(fill="x", pady=(0, 10))
-        self.analyze_btn = ttk.Button(bar, text="Analyze cache", style="Accent.TButton",
-                                      command=self._analyze)
+        self.analyze_btn = RoundButton(bar, CARD, "Analyze cache", kind="accent",
+                                       command=self._analyze)
         self.analyze_btn.pack(side="left")
-        self.filter_entry = ttk.Entry(bar, textvariable=self.filter_var, width=22)
-        self.filter_entry.pack(side="left", padx=(12, 0))
+        self.filter_wrap = RoundEntry(bar, CARD, self.filter_var, width=22)
+        self.filter_wrap.pack(side="left", padx=(12, 0))
+        self.filter_entry = self.filter_wrap.entry
         self._placeholder(self.filter_entry, self.filter_var, "Filter packages…")
-        self.export_btn = ttk.Button(bar, text="Export JSON…", command=self._export)
+        self.export_btn = RoundButton(bar, CARD, "Export JSON…", command=self._export)
         self.export_btn.pack(side="right")
-        self.protect_btn = ttk.Button(bar, text="Protect selected", command=self._protect)
+        self.protect_btn = RoundButton(bar, CARD, "Protect selected", command=self._protect)
         self.protect_btn.pack(side="right", padx=(0, 8))
 
-        wrap = tk.Frame(c2, bg=BORDER, padx=1, pady=1)
+        wrap = Card(c2, bg=CARD, fill=CARD, border=BORDER, radius=12, pad=6)
         wrap.pack(fill="both", expand=True)
-        inner = ttk.Frame(wrap, style="Card.TFrame")
+        inner = tk.Frame(wrap.body, bg=CARD)
         inner.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(inner, columns=("name", "version"), show="headings",
                                  selectmode="extended")
@@ -232,24 +273,19 @@ class App(tk.Tk):
         self.empty = tk.Label(inner, bg=CARD, fg=MUTED, font=(FONT, 10), justify="center")
 
         # step 3
-        c3 = self._card(root, "Clean", "3", fill="x", pady=(0, 14))
-        self.progress = ttk.Progressbar(c3, mode="determinate")
+        c3 = self._card(root, "Clean", "3", fill="x", side="bottom")
+        c3.master.pack_configure(before=c2.master)
+        self.progress = RoundProgress(c3, CARD)
         self.progress.pack(fill="x", pady=(0, 12))
-        brow = ttk.Frame(c3, style="Card.TFrame")
+        brow = tk.Frame(c3, bg=CARD)
         brow.pack(fill="x")
-        self.delete_btn = ttk.Button(brow, text="Delete queued packages", style="Danger.TButton",
-                                     command=self._delete, state="disabled")
+        self.delete_btn = RoundButton(brow, CARD, "Delete queued packages", kind="danger",
+                                      command=self._delete, state="disabled")
         self.delete_btn.pack(side="left")
-        self.cancel_btn = ttk.Button(brow, text="Cancel", command=self.cancel.set,
-                                     state="disabled")
+        self.cancel_btn = RoundButton(brow, CARD, "Cancel", command=self.cancel.set,
+                                      state="disabled")
         self.cancel_btn.pack(side="left", padx=8)
-        ttk.Label(brow, text=f"v{__version__}", style="Muted.TLabel").pack(side="right")
-
-        # status bar
-        self.status = tk.StringVar(value="Ready.")
-        tk.Frame(self, bg=BORDER, height=1).pack(fill="x", side="bottom")
-        ttk.Label(self, textvariable=self.status, style="Status.TLabel", anchor="w"
-                  ).pack(fill="x", side="bottom")
+        tk.Label(brow, text=f"v{__version__}", bg=CARD, fg=MUTED, font=(FONT, 9)).pack(side="right")
 
     @staticmethod
     def _placeholder(entry: ttk.Entry, var: tk.StringVar, text: str) -> None:
@@ -283,6 +319,7 @@ class App(tk.Tk):
     def _mode_changed(self) -> None:
         project = self.mode.get() == "project"
         self.path_entry.configure(state="readonly" if project else "disabled")
+        self.path_wrap.refresh()
         self.browse_btn.configure(state="normal" if project else "disabled")
 
     def _browse(self) -> None:
@@ -356,10 +393,10 @@ class App(tk.Tk):
         tag = result[0]
         if tag == "version":
             if result[1]:
-                self.conan_chip.configure(text=str(result[1]), style="Chip.TLabel")
+                self.conan_chip.configure(text=str(result[1]), kind="dark")
                 self.status.set("Ready.")
             else:
-                self.conan_chip.configure(text="Conan not found", style="Warn.TLabel")
+                self.conan_chip.configure(text="Conan not found", kind="warn_dark")
                 self.status.set("Conan not found on PATH, install Conan 2.x to use this app.")
         elif tag == "analysis":
             data = result[1]
